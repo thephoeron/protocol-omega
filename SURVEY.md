@@ -13,7 +13,8 @@ other vendors' API models at a large scale ([pira][pi] with
 [smithy-lisp][sm], and [aws-sdk-lisp][aw]). openapi-generator is the closest:
 it turns a specification into a loadable ASDF system in one call.
 
-What no project read here does, as far as this survey can tell:
+What none of the client generators read here does, as far as this survey can
+tell:
 
 - treat the specification as hostile input all the way through, so that none
   of its text is given to `READ`, to `EVAL`, to a source template or to the
@@ -24,7 +25,8 @@ What no project read here does, as far as this survey can tell:
   fetching its address. Code for paging or long-running operations was found
   in none of the five clients;
 - generate a CLOS class for each schema. openapi-generator lists that as a
-  possible future improvement, and the others pass JSON data through as hash
+  possible future improvement, and the three that read 2.0 pass JSON data
+  through as hash
   tables or lists;
 - dispatch responses by HTTP status to a class or a condition.
 
@@ -46,8 +48,8 @@ was loaded or run, so what a project does is what its source and README say.
   release index of dist 20261224153500. Relevant projects:
   openapi-generator, openapi2cl, cl-swagger-codegen, cl-rest-server, apispec,
   pira, smithy-lisp, 40ants/openrpc.
-- **GitHub code search**, Common Lisp: openapi (268 hits, the first 100 looked
-  at), swagger (117, the first 100), operationId (65), "x-ms-" (88),
+- **GitHub code search**, Common Lisp: openapi (268 hits, the first 59 looked
+  at), swagger (117, 59 looked at), operationId (65, 59), "x-ms-" (88, 59),
   "management.azure.com" (0), and `.asd` files naming openapi (19) or
   swagger (3).
 - **GitHub repository search** answered HTTP 502 to all three queries, so a
@@ -97,7 +99,7 @@ lines read. This is a reading of the source, not a test of an attack.
 
 | Project | `INTERN` | `READ`, `EVAL` or load | Template or macro |
 | --- | --- | --- | --- |
-| openapi-generator | Parameter names into the current package ([function-generation.lisp:129][kg1]); a schema's `type` strings into `COMMON-LISP` ([:227 to :231][kg2], [:257 to :261][kg2b]) | Forms that hold those names are printed and read back with `READ-FROM-STRING` ([:224][kg2], [:250][kg2b]); the file is loaded by default ([openapi-generator.lisp:280][kg3]); `generate-client` calls `EVAL` ([:98][kg4]) | `%generate-client` puts the generated code in its expansion ([:83][kg4]) |
+| openapi-generator | Parameter names into the current package ([function-generation.lisp:129][kg1]); a schema's `type` strings into `COMMON-LISP` ([:227 to :231][kg2], [:257 to :261][kg2b]) | Forms that hold those names are printed and read back with `READ-FROM-STRING` ([:224][kg2], [:249][kg2b]); the file is loaded by default ([openapi-generator.lisp:280][kg3]); `generate-client` calls `EVAL` ([:98][kg4]) | `%generate-client` puts the generated code in its expansion ([:83][kg4]) |
 | openapi2cl | Names into the current package ([core.lisp:137][oc1]); the HTTP method into `KEYWORD` ([:454][oc2]) | none found; forms are written with `~s` ([:93][oc3]) | none |
 | cl-swagger-codegen | none found | none found; the user loads the file | Path, description and method are joined into source text by Mustache ([code-gen.lisp:99 to :123][cs1]), which escapes for HTML, not for Lisp |
 | juniper | Reference paths into `KEYWORD` ([juniper.lisp:63][ju1]); names into the current package ([:35][ju2], [:149][ju3]) | `EVAL` is applied to the macro's argument, which is the user's, not the specification's ([:239][ju4]) | The whole client is a macro expansion ([:223][ju4]) |
@@ -109,7 +111,7 @@ Readers and runtime interpreters, which write no code:
 
 | Project | What it is | Text from the specification |
 | --- | --- | --- |
-| [tungsten-openapi][tu] (ISC, 2024-06-23) | Calls operations of an OpenAPI 3 document at run time, by name, with no generated code. SBCL and CCL only, by its README | Interns property names ([schemas.lisp:184][tu1]) |
+| [tungsten-openapi][tu] (ISC, 2024-06-23) | Calls operations of an OpenAPI 3 document at run time, by name, with no generated code. Picks the response by its status. SBCL and CCL only, by its README | Interns property names ([schemas.lisp:184][tu1]) |
 | [openapi-parser][op] (MIT, 2023-06-04, Quicklisp) | Parser and validator for 3.0.1 and 3.1.0, with typed objects and located errors | No interning of names from the document found |
 | [cl-sdk openapi][ck] (Unlicense, 2026-05-09) | Parser for 3.0 into typed objects | None found |
 | [apispec][as] (BSD-3-Clause, 2024-01-17, Ultralisp) | Checks a server's requests and responses against OpenAPI 3 | None found; not read in full |
