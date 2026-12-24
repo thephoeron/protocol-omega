@@ -167,6 +167,8 @@ the place in it.
 - **Reading back.** The finished text is read in a fresh package with
   `*read-eval*` off, and the forms must equal the ones printed.
 
+### What this guarantees, and what it doesn't
+
 **It guarantees** that for any input the generator either stops with a located
 error or writes a file in which every operator comes from the library's fixed
 list, every other piece of the specification is a string, a number or a symbol
@@ -196,9 +198,10 @@ path or operation.
 - **Credentials go to the session's host alone.** A host that the user adds
   gets requests without them, unless the user says otherwise for that host.
 - **The host from the specification is a starting value, not a proof.** The
-  user can read it from the session and set it. In Azure's own files, 25 name
-  the address `169.254.169.254`, which is only reached from inside a machine of
-  its own cloud, and ten name `localhost:19080`.
+  user can read it from the session, and give another when making one. In
+  Azure's own files, 25 name the address `169.254.169.254`, which is only
+  reached from inside a machine of its own cloud, and ten name
+  `localhost:19080`.
 - **When the specification gives no complete address**, a session can't be made
   without one: the error says what to supply. The library never guesses the
   place the document came from, though both standards would allow it, because
@@ -320,9 +323,6 @@ A small Swagger 2.0 document, written for this pitch:
   }
 }
 ```
-
-The file to be generated from it. It was written by hand for this pitch, then
-compiled and loaded against a small stand-in for the runtime:
 
 The library to be generated from it. It was written by hand for this pitch.
 With a stand-in for the runtime, ASDF compiled and loaded it without a warning,
@@ -824,8 +824,8 @@ A generated file must:
    CI that the runtime supports;
 2. use only `cl` and exported symbols of `protocol-omega`: no `#+`, no `#.`, no
    double colons;
-3. need only the runtime. The generator, the specification and the HTTP client
-   are not dependencies of a client;
+3. need only the runtime and what it depends on. The generator and the
+   specification are not dependencies of a client;
 4. come out byte for byte the same on every Lisp in CI. The standard leaves the
    layout of the pretty printer to each implementation, so the library lays
    out its few kinds of form itself.
@@ -979,8 +979,7 @@ from v0.1 towards that, each its own release:
 - **v0.4, signing in:** OAuth 2 client credentials, authorization code with
   PKCE, device flow; token caches.
 - **v0.5, long-lived clients:** reports of what changed between two API
-  versions, with cl-structural-diff; streaming; a transport on LispWorks' own
-  sockets; multi-threaded use stated and tested.
+  versions, with cl-structural-diff; streaming; multi-threaded use stated and tested.
 - **v0.6, the other direction:** a specification written from a client's or
   server's CLOS definitions, and server stubs for Snooze, Ningle and the other
   libraries the README lists, so that client and server share one set of
