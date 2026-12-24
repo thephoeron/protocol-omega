@@ -2,6 +2,11 @@
 
 REST API client definition library for Common Lisp with delusions of grandeur.
 
+**Status: planned, with no library code yet.** A plan is proposed for approval:
+[PITCH.md](PITCH.md) (scope and design), [SURVEY.md](SURVEY.md) (prior art)
+and [BUILD-PLAN.md](BUILD-PLAN.md) (milestones and open decisions). The notes
+below are from 2022.
+
 ## Desiderata
 
 - first and foremost, to make developing REST clients in Common Lisp less
