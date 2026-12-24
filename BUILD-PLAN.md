@@ -32,6 +32,8 @@ v0.1; the pitch's roadmap lists what comes later.
   template must be usable as a function that checks and renders its arguments.
 - **D6, pinned hosts**, as Colin suggested: every request of a session goes to
   the session's own host. Only the user can add others.
+- **The final HTTP request and response can be inspected in full**, and no
+  specification can redefine the library, `defrequest` least of all.
 - **D7, long-running operations** are in v0.1.
 - **D9, credit.** `:author` is Claude (Anthropic) and `:maintainer` is "the
   Phoeron" Colin J.E. Lupton. The README's credits say what each did; Colin's
@@ -83,6 +85,9 @@ before the milestone it is needed for.
   that blocks until the work is done, is shorter to write, but could hold a
   program for an hour without a word. `(wait (books-import ...))` is the short
   form with the proposed way.
+- **D11, credentials in an inspected request** (before M6). Proposed: printing
+  never shows them, readers give `[credential]` in their place, and
+  `:credentials t` gives exactly what was sent.
 
 ## Standards for every milestone
 
@@ -259,7 +264,9 @@ the generator, so that the generator has a finished language to write in.
 
 - `src/requests.lisp`: the class `request-object`, `defrequest`,
   `call-request`, `find-request`, `transmit` and the method that calls Dexador.
-- The checks of every part of the form, and `invalid-definition`.
+- The checks of every part of the form, and `invalid-definition`. A name of the
+  library or of `cl`, or one that something else has taken, is refused at
+  expansion and again at load time.
 - The lambda list and docstring made from the description.
 - Test on every Lisp in CI: calls, `funcall`, inspection, wrapping by methods,
   defining again, tracing, loading from a fasl, no warning at compile time for
@@ -281,6 +288,9 @@ the generator, so that the generator has a finished language to write in.
 - For each case, one of two results: `invalid-definition`, or an expansion in
   which every operator is on the library's list and everything from the form is
   a checked name or quoted data. The checker shares no code with the expander.
+- The same in a package that uses `protocol-omega`, and in one that imports
+  single symbols of it: no form can define a name of the library, of `cl` or
+  of any function, macro or class that isn't a request or service.
 - Show that these tests can fail, by faults put into a copy of the expander on
   purpose.
 
@@ -324,6 +334,13 @@ These tests exist to falsify the guarantee in the pitch.
   the generator.
 - The same checker reads the forms after the definers are expanded, against
   F3.4's list.
+- **Nothing of the library changes.** Before and after each hostile
+  specification is generated, compiled and loaded, compare every function,
+  macro, class, variable and method of the library and of the packages it
+  depends on. They must be the same, but for methods of `schema-properties` on
+  the client's own classes, and its new subclasses. The specifications include
+  operations and schemas with the name of every exported symbol. Show that the
+  comparison notices a function redefined on purpose.
 - The README's text can't become a link, an image or HTML.
 - Hostile strings put into every string and every key of valid
   specifications, one place at a time, by cl-falsify generators: quotes, bars,
@@ -401,11 +418,20 @@ rest.
 
 - Path, query and header values: arrays in each `collectionFormat`, booleans
   and numbers, through F3.1's templates.
+- The class `http-request`: the snapshot, its readers, the marks for
+  credentials, and `prepare-request`.
 - The method of `transmit` that calls Dexador, with its redirects off and a
-  limit on the size of an answer.
+  limit on the size of an answer. The library sets every header that Dexador
+  would add.
+- Test on Linux with a small server on the same machine that records the bytes
+  it receives: they must be what the snapshot says, header for header.
+- Test that `prepare-request` opens no connection and gives the same object as
+  a real call.
 
 ### F6.3 Responses and conditions
 
+- The class `response-object`, its `http-request`, and the history of
+  redirects. An error and an operation lead to theirs.
 - Choice of class by status, `default`, two values, the `service-error`
   hierarchy, and restarts.
 - Limits on what is read from a server.
@@ -413,7 +439,9 @@ rest.
 ### F6.4 Credentials
 
 - API key, basic and bearer, from a string or a function. Test that no
-  credential appears in printed objects, conditions or logs.
+  credential appears in printed objects, conditions or logs, nor in what a
+  reader returns unless `:credentials t` is given; and that with it, the value
+  is exactly the one sent.
 - `config-credential`, on simple-config. Test as a property: for any line of
   text as a secret, the result is that text exactly, or an error that doesn't
   show it. Known cases: `#`, only digits, a leading colon, `false`, commas, an

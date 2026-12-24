@@ -5,7 +5,7 @@ Author: Claude (Anthropic) · Orchestrator: "the Phoeron" Colin J.E. Lupton
 
 This is the plan for the library in this repository, as a new implementation
 from scratch. [SURVEY.md](SURVEY.md) has the prior art and
-[BUILD-PLAN.md](BUILD-PLAN.md) the milestones and the decisions, D1 to D10.
+[BUILD-PLAN.md](BUILD-PLAN.md) the milestones and the decisions, D1 to D11.
 
 ## The case
 
@@ -228,6 +228,45 @@ data-plane files that have operations. None of the variables was found marked
 as belonging to a single operation. So this extension is in v0.1; without it,
 those services couldn't be used at all.
 
+### A specification can't redefine the library
+
+A hostile specification may name an operation `defrequest`, or a schema
+`Session`. Neither can replace anything of the library, or of Common Lisp:
+
+- **Names become symbols of the client's own package only**, and that package
+  uses `cl` and nothing else. So the name `defrequest` becomes
+  `bookshop::defrequest`, another symbol than `protocol-omega:defrequest`, and
+  the file always writes the library's own with its prefix. A name that would
+  be one of `cl` gets a suffix.
+- **No text is ever a form.** A definition needs an operator, and every operator
+  comes from the generator's own code.
+- **The generated `defmethod` forms** add to one function of the library,
+  `schema-properties`, and only for the client's own classes.
+- **The caller names the package**, and the generator refuses the name of a
+  package that the library or its dependencies use.
+
+People also write clients by hand, perhaps in a package that uses
+`protocol-omega`, where `defrequest` *is* the library's symbol. So the definers
+have a check of their own, when they expand and again when the code is loaded:
+
+- a name whose home is the library's packages or `common-lisp` is refused, for
+  a service, a request and a parameter;
+- a request may take only a name that is new or already a request, and a
+  service only one that is new or already a service. So neither can replace any
+  other function, macro or class, whoever it belongs to.
+
+In a trial, a client whose operations were called `defrequest`, `defservice`,
+`call-request`, `transmit` and `find-request`, with a schema `session`, was
+compiled, loaded and called on SBCL, CCL, ECL, ABCL and Clasp. Every function,
+macro, class, variable and method of the library was the same afterwards, and
+twelve forms that tried it by hand were all refused. The comparison did notice
+a function that was redefined on purpose. Methods were compared by what they
+specialize on.
+
+**What this can't stop** is other code. Common Lisp lets any code in the same
+image redefine the library's functions and macros. The guarantee is about what
+a specification can do, not about other programs that the user loads.
+
 Answers from a server are untrusted data too. They go through the same JSON
 layer with its limits, and never intern a symbol.
 
@@ -251,7 +290,7 @@ the third principle. So each object belongs to one side:
 
 | Object | Belongs to | What the other side gets |
 | --- | --- | --- |
-| Requests, services, templates, sessions, operations, responses, reports | The library | Readers only, and no exported way to set a slot. A reader that returns a list, string or table returns a fresh copy. To change a session's host or credentials, make another session, so the pin can't move while a request is under way |
+| Requests, services, templates, sessions, HTTP requests, responses, operations, reports | The library | Readers only, and no exported way to set a slot. A reader that returns a list, string or table returns a fresh copy. To change a session's host or credentials, make another session, so the pin can't move while a request is under way |
 | Schema objects, and lists and tables inside them | The caller, who may change them at any time | The library reads each slot once, checks it, and turns the whole body into text before it checks the host and sends. A change after that has no effect on what is sent |
 | Decoded answers | The caller, from the moment they are returned | The library keeps no reference to them |
 | Lists and strings that the caller passes in | The caller | Copied when the object is made |
@@ -530,7 +569,9 @@ The expander refuses, with an `invalid-definition` that names the form and the
 fault:
 
 - a name or parameter that is `nil`, a constant, a keyword, a lambda list
-  keyword or a symbol of `common-lisp`, or two parameters of one name;
+  keyword, or a symbol of `common-lisp` or of the library, or two parameters of
+  one name;
+- a name that is already taken by something else than a request or a service;
 - a clause, option, method, type or status that isn't in the fixed lists, or
   that appears twice;
 - anything but a string where text belongs, and a path with a control
@@ -621,7 +662,7 @@ follows the older draft and interns the names.
 - The arguments of a request are the session, then the required parameters,
   then the rest as keywords.
 - An operation returns **two values** (D3, proposed): the decoded body, and a
-  `response-object` with the status, headers and raw body. This answers the
+  `response-object`; see "What was sent, and what came back". This answers the
   question the README leaves open: the wrapper is there for those who want it
   and out of the way of those who don't.
 - The status picks the class, exact status first, then a range such as `4XX`,
@@ -638,6 +679,47 @@ follows the older draft and interns the names.
   through it, and the check of the host stands in front of it. Redirects are
   followed by the library, not by Dexador, so that each hop is checked. The
   library contains no HTTP client of its own and won't get one.
+
+### What was sent, and what came back
+
+**Decided:** the final HTTP request and response can be inspected in full.
+Three classes, so that no name means two things:
+
+| Class | What it is |
+| --- | --- |
+| `request-object` | The definition: what `defrequest` makes, before any arguments |
+| `http-request` | One message as sent: the method, the final address, the headers and the body, after templates, defaults and credentials |
+| `response-object` | One answer: the status, the headers, the raw body, the decoded body, and the `http-request` it answers |
+
+- **Where to find them.** The second value of a call is the `response-object`,
+  and `response-request` gives its `http-request`. A `service-error` and an
+  `operation` lead to theirs the same way. After redirects,
+  `response-history` gives the earlier answers in order, each with the request
+  of its own hop. An operation keeps the first exchange and the latest one, not
+  every question it asked.
+- **They are snapshots.** Readers give everything, as fresh copies, and nothing
+  can be set.
+- **Credentials** (D11, proposed). Printing an `http-request` shows the method, the size of the
+  body and the address, without its credentials. In what
+  `http-request-headers` and `http-request-uri` return, the text
+  `[credential]` stands in the place of each one, so that a value pasted into a
+  log or a bug report is harmless. `(http-request-headers request :credentials
+  t)` returns exactly what was sent, and so does the same argument for the
+  address, since an API key can stand there. The user has to ask for it by
+  name, each time. The library marks what it put in as a credential itself; it
+  can't know that a value in the user's own parameters or body is secret.
+  Printing a response shows only its status and size, because its headers can
+  hold tokens.
+- **Complete, as far as we can see.** Dexador adds some headers when they are
+  missing, such as `User-Agent`, `Accept` and `Connection`. The library sets
+  each of these itself, so they are in the snapshot. On Windows, Dexador hands
+  the message to WinHTTP, which may add more that nobody here can see.
+- **Without sending.** `(prepare-request #'bookshop:books-get *shop* "978")`
+  returns the `http-request` that a call would send, and opens no connection.
+  It costs little, because `transmit` receives the same object, and it is worth
+  having: tests can compare it, and a person can look before a request that
+  changes something. The user's own methods run as in a real call, up to the
+  point of sending.
 
 ### Long-running operations
 
@@ -949,6 +1031,8 @@ a document event by event, which layer 2 needs, and it read all 16,527 files.
 - JSON request and response bodies; path, query and header parameters.
 - Classes, inheritance, discriminators, maps, null and absent.
 - API key, basic and bearer authentication, with credentials from files.
+- HTTP requests and responses that can be inspected in full, and a request
+  prepared without sending it.
 - Sessions pinned to their host, and hosts with variables
   (`x-ms-parameterized-host`, server variables).
 - Paging and long-running operations.
@@ -979,7 +1063,8 @@ from v0.1 towards that, each its own release:
 - **v0.4, signing in:** OAuth 2 client credentials, authorization code with
   PKCE, device flow; token caches.
 - **v0.5, long-lived clients:** reports of what changed between two API
-  versions, with cl-structural-diff; streaming; multi-threaded use stated and tested.
+  versions, with cl-structural-diff; streaming; multi-threaded use stated and
+  tested.
 - **v0.6, the other direction:** a specification written from a client's or
   server's CLOS definitions, and server stubs for Snooze, Ningle and the other
   libraries the README lists, so that client and server share one set of
