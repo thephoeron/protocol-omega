@@ -117,10 +117,12 @@ Readers and runtime interpreters, which write no code:
 | [apispec][as] (BSD-3-Clause, 2024-01-17, Ultralisp) | Checks a server's requests and responses against OpenAPI 3 | None found; not read in full |
 | [openapi-protocol][ep] (MIT, 2026-12-09) | Writes OpenAPI 3 documents from a server's routes | Not applicable: it writes them |
 
-**The second layer is not new either.** openapi-parser and cl-sdk's library
-both turn parsed JSON into typed objects before anything else happens, which
-is the second layer this plan asks for. Neither reads 2.0, and neither
-generates code. openapi-parser knows two exact versions, 3.0.1 and 3.1.0
+**A layer of typed objects is not new either.** openapi-parser and cl-sdk's
+library both turn parsed data into typed objects before anything else happens,
+which is the second layer this plan asks for. Neither reads 2.0, and neither
+generates code. openapi-generator also makes CLOS objects from a 3.x document
+before it generates. What the plan adds there is that nothing else reaches the
+generated code, and that the result is checked. openapi-parser knows two exact versions, 3.0.1 and 3.1.0
 ([schema-base.lisp:200][op1]), and reads YAML through the C library libyaml.
 
 Other near hits:
