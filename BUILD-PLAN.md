@@ -20,52 +20,69 @@ v0.1; the pitch's roadmap lists what comes later.
   generator or a layer on one.
 - **Trustless:** text from a specification is never read or run as Lisp. The
   pitch's "The trust boundary" is a requirement, not an option.
-- **Pinned hosts** are an option that users can turn on. Only the details in
-  D6 are open.
+- **D1, definers.** Requests and services are defined with `defrequest` and
+  `defservice`, by hand and in generated files, and the export `defrequest`
+  stays. Requests are first-class objects that can be called, and all their
+  machinery is in one file, so that no client repeats calls to other libraries.
+- **Generated code uses the library's own interface**, and the output is a
+  whole source library. **A batch tool** makes many at once.
+- **D2 in part, dependencies.** jzon replaces yason, and losing CMUCL is
+  accepted. Dexador is required. Writing an HTTP client of our own is out of
+  scope. simple-config stays, for settings and credentials in files. A URI
+  template must be usable as a function that checks and renders its arguments.
+- **D6, pinned hosts**, as Colin suggested: every request of a session goes to
+  the session's own host. Only the user can add others.
+- **D7, long-running operations** are in v0.1.
+- **D9, credit.** `:author` is Claude (Anthropic) and `:maintainer` is "the
+  Phoeron" Colin J.E. Lupton. The README's credits say what each did; Colin's
+  part is the repository and design notes of 2022, the requirements and the
+  design decisions. LICENSE names both, as in cl-dmrg, with the years 2022 to
+  2026. Files that Colin wrote keep his name in their header.
+- **API documentation in `docs/` and a cl-falsify suite in `tests/`**, from the
+  first milestone on.
+- **Bishop's robust programming**, strictly, shown with cl-falsify and said in
+  the README. The pitch's "Robust programming" has the rules.
 
-## Open decisions
+## Proposed decisions
 
-These are Colin's to make. Each has a recommendation, and nothing below is
-changed in the repository until it is answered.
+**Proposed; approved by merging this pull request.** Colin has not stated these
+himself. Each can be changed by a comment before the merge, or later by a word
+before the milestone it is needed for.
 
-- **D1, macros or plain definitions** (before M1). The README sketches
-  `defservice` and `defrequest`. Recommended: plain `defclass`, `defgeneric`
-  and `defmethod`, in generated files and by hand, and removing the export
-  `defrequest`, which would have no use. The pitch shows both side by side.
-- **D2, dependencies** (before M1). Recommended: keep closer-mop and
-  alexandria; move dexador to a system of its own; replace yason with jzon;
-  drop serapeum, json-mop, uri-template and simple-config. The pitch gives the
-  reason for each. It costs CMUCL, where jzon doesn't load today.
+- **D2, the other dependencies** (before M1).
+  - uri-template: replace it with the library's own template object. The library
+    hands placeholders to the Lisp reader, so it can't be given text from a
+    specification.
+  - serapeum: leave it out until something needs it. It costs no Lisp that
+    Dexador doesn't cost already, so keeping it does no harm.
+  - json-mop: drop it. It can't tell null from absent.
+  - simple-config can't return a secret as it stands, so some secrets have to be
+    refused. A small option there would cure it. Offering it to its author is a
+    public post, so it waits for Colin's own yes and isn't covered by the merge.
 - **D3, what an operation returns** (before M3). The README leaves open
-  whether a response wraps everything or is only the body. Recommended: both,
+  whether a response wraps everything or is only the body. Proposed: both,
   as two values: the body, then the response object.
-- **D4, null, false and absent** (before M2). Recommended: `:null`, `nil` and
+- **D4, null, false and absent** (before M2). Proposed: `:null`, `nil` and
   an unbound slot.
-- **D5, operation names** (before M3). `Books_Get` can become `books-get`, in
-  the specification's order, or `get-books`, verb first. Recommended:
+- **D5, operation names** (before M4). `Books_Get` can become `books-get`, in
+  the specification's order, or `get-books`, verb first. Proposed:
   `books-get`. It needs no guess about which word is the verb, and an API's
   operations sort by what they act on. Verb first reads more like English.
-- **D6, the details of pinned hosts** (before M5). Recommended: in v0.1, off
-  by default. When it is off, credentials go only to the scheme, host and port
-  of the session's base address, and a redirect or link that leads elsewhere
-  signals an error with a restart to go on without credentials. When it is on,
-  a request to any host not on the list is refused before connecting, the base
-  address included. HTTPS only, unless the user allows HTTP for a named host.
-- **D7, long-running operations** (before M5). In Azure's files, 28% of
-  operations are marked so. Recommended: v0.2. In v0.1 such an operation
-  returns its first answer with the headers, so a user can poll by hand.
-  Putting it in v0.1 makes clients for Azure complete sooner and adds about a
-  milestone.
-- **D8, layout** (before M1). Recommended: move `package.lisp` and
+- **D6, details** (before M6). Proposed: a host that the user adds gets no
+  credentials unless the user says so; HTTPS only, unless the user sets an HTTP
+  address; no guess when a specification names no host.
+- **D8, layout** (before M1). Proposed: move `package.lisp` and
   `protocol-omega.lisp` into `src/`; keep the package `protocol-omega`, its
-  nickname `omega` and the exports `service`, `session`, `request-object` and
-  `response-object`; add packages under `protocol-omega/` for the layers, and
-  the systems `protocol-omega/generator`, `protocol-omega/dexador` and
-  `protocol-omega/test`.
-- **D9, authorship lines** (before M1). Colin wrote what is here, and Claude
-  would write most of what comes. Recommended: both names in `:author`, Colin
-  as `:maintainer`, and one copyright line in LICENSE and the file headers
-  with the years 2022 to 2026 and both names.
+  nickname `omega` and all five exports: `service`, `session`,
+  `request-object`, `response-object` and `defrequest`; add packages under
+  `protocol-omega/` for the layers, and the systems
+  `protocol-omega/generator` and `protocol-omega/test`. The generator is a
+  system of its own because a client needs only the runtime.
+- **D10, what a long-running request returns** (before M6). Proposed: an
+  `operation` object at once, and `wait` for the result. The other way, a call
+  that blocks until the work is done, is shorter to write, but could hold a
+  program for an hour without a word. `(wait (books-import ...))` is the short
+  form with the proposed way.
 
 ## Standards for every milestone
 
@@ -84,17 +101,36 @@ changed in the repository until it is answered.
 - Known answers wherever a reference exists: the examples in the OpenAPI
   documents, and RFC 6901 for JSON Pointer.
 - Tests read CR LF and LF the same way.
+- **Robust programming**, after Bishop, for every export of a milestone. The
+  pull request lists them with the tests for each principle:
+  - *Paranoia:* drawn hostile input at each entry, and stand-ins that lie for
+    the other libraries and the clock.
+  - *Stupidity:* drawn wrong arguments, with `expect-signals` for the documented
+    condition, and a test of each restart.
+  - *Dangerous implements:* change what each reader returned, and what was
+    passed in, then read and send again. cl-falsify has no tool for this yet, so
+    these are written by hand after the pattern in its README.
+  - *Can't happen:* each internal check shown to fire, by a fault put into a
+    copy, at `safety 0` in the caller's settings as well.
+  - The README's section on it is brought up to date, and claims only what
+    these tests show.
+- Each library that this one depends on is called from exactly one source file.
 - CI on Linux, one job for each Lisp, each showing its own result: SBCL, CCL,
-  ECL, ABCL, Clasp, CLISP and CMUCL, from their latest binary releases (Clasp's
-  nightly package, on Ubuntu 24.04). SBCL's checksum is verified, and only SBCL
-  must pass. It runs when Lisp source, a system definition or the workflow
-  changes, on push and pull request, and by hand.
+  ECL and ABCL, from their latest binary releases, on Ubuntu 24.04. SBCL's
+  checksum is verified, and only SBCL must pass. It runs when Lisp source, a
+  system definition or the workflow changes, on push and pull request, and by
+  hand. Clasp, CLISP and CMUCL have no job, because Dexador doesn't load there;
+  the pitch's "Portability" has each cause. Clasp's job is added when a Clasp
+  release has the function that cffi calls.
 - After a run, one GitHub issue for each implementation that fails, with the
   log lines and the cause. A bug here is fixed on the pull request that showed
   it. If a dependency is the cause, that Lisp's job is dropped, and the README
   and the pull request say so.
 - Each milestone lists what may behave differently on LispWorks 8.1 for
   Windows.
+- **Documentation and tests are part of each feature**, not a later step. A
+  feature is done when each symbol it exports has its entry in `docs/` and its
+  tests in `tests/`. M7 checks both; it doesn't write them.
 
 ## M1. Bring the repository up to standard
 
@@ -102,18 +138,18 @@ What is here, against those standards. Nothing in this table has been changed.
 
 | Now | Change | Why |
 | --- | --- | --- |
-| `.asd`: eight dependencies | As D2 decides | Three don't load on every Lisp in CI, one gives text to the Lisp reader, four have no use |
+| `.asd`: eight dependencies | closer-mop, alexandria, dexador and simple-config stay; jzon and quri come; yason goes; the other three as D2 decides | See the pitch's table |
 | `.asd`: no tests, no `:in-order-to` | Add `protocol-omega/test` on cl-falsify | There are none |
-| `.asd`: `:author` only | As D9 decides; `:mailto` stays | Credit for each author's own work |
+| `.asd`: `:author` only | `:author` and `:maintainer`, as decided in D9; `:mailto` stays | Credit for each one's own work |
 | `.asd`: defines a package for itself; names systems by symbol | Plain `defsystem` with strings, as in hyperlattices | Fewer packages, one style |
-| `package.lisp` exports five names, none defined | Each is defined, or removed as D1 and D8 decide | Every exported symbol must be tested |
+| `package.lisp` exports five names, none defined | Each is defined by the milestone that brings it, and listed as planned until then | Every exported symbol must be tested |
 | Sources at top level | As D8 decides | As in hyperlattices |
 | File headers with `;;` | `;;;;` | Style guide |
 | No CI | Add the workflow | Standard |
 | `docs/` with the hacker theme, and `README.md` as its page | The minimal theme through `remote_theme`, with `index.md` | hyperlattices, cl-structural-diff, open-blackfire and cl-dmrg all use it |
 | No changelog | Add one, starting at 0.0.1 | Standard |
 | README without tested Lisps or credits | Add both. The 2022 notes stay | Standard |
-| LICENSE: MIT, 2022, one name | As D9 decides | Copyright of the new work |
+| LICENSE: MIT, 2022, one name | As decided in D9 | Copyright of the new work |
 | VERSION 0.0.1 | 0.0.2 for this milestone, 0.1.0 at the release | SemVer 2 |
 | `FUNDING.yml`, `.gitignore`, history | No change | In order |
 
@@ -121,21 +157,33 @@ What is here, against those standards. Nothing in this table has been changed.
 
 - Apply D1, D2, D8 and D9 to the system definition, the packages, the headers
   and LICENSE.
-- Define the condition hierarchy, with a located error that carries the file
-  and the JSON Pointer.
+- Define the condition hierarchy: a located error that carries the file and
+  the JSON Pointer, `invalid-argument`, `invalid-definition` and
+  `internal-error`; and the functions that check arguments, used by every
+  export.
 
 ### F1.2 Tests and continuous integration
 
-- Set up `protocol-omega/test`, a runner that exits non-zero on failure, and
-  the sb-cover script.
+- Set up `tests/` and `protocol-omega/test`, a runner that exits non-zero on
+  failure, and the sb-cover script.
 - Add the workflow. cl-falsify is checked out from GitHub until Quicklisp's
   dist has it.
+- Test the rule of one file for each dependency by reading the sources, and
+  show that the test can fail.
 - List each implementation, version and result in the README.
+- Add the README's section on robust programming: the four principles, and what
+  the tests show so far.
 
-### F1.3 Documentation site
+### F1.3 Documentation
 
 - Change the theme and add the landing page, with links to the three plan
   documents.
+- Set up the API documentation in `docs/`: one page for each part of the
+  library, one entry for each exported symbol, with its arguments, values,
+  conditions and an example. Start with the conditions.
+- A script in Common Lisp that fails when an exported symbol has no entry, an
+  entry has no symbol, or the lambda list in an entry isn't the real one. CI
+  runs it on SBCL.
 
 ## M2. From text to typed objects
 
@@ -164,10 +212,12 @@ What is here, against those standards. Nothing in this table has been changed.
 ### F2.3 Swagger 2.0
 
 - The table for 2.0, with the Azure extensions v0.1 uses: `x-ms-pageable`,
+  `x-ms-long-running-operation` and its options, `x-ms-parameterized-host`,
   `x-ms-enum`, `x-ms-discriminator-value`, `x-ms-client-name`, `x-nullable`,
   `x-ms-parameter-location`, `x-ms-error-response` and
   `x-ms-skip-url-encoding`.
-- Known answers from the examples in the 2.0 document.
+- Known answers from the examples in the 2.0 document, and the OpenAPI
+  Initiative's eight example specifications.
 
 ### F2.4 References
 
@@ -180,13 +230,63 @@ What is here, against those standards. Nothing in this table has been changed.
 
 ### F2.5 OpenAPI 3.0
 
-- The table for 3.0: `components`, `requestBody`, `content`, `servers`,
-  `nullable`.
-- Test that one API written in 2.0 and in 3.0 gives the same model.
+- The table for 3.0: `components`, `requestBody`, `content`, `servers` with
+  their variables, at all three levels, and `nullable`.
+- Test that one API written in 2.0 and in 3.0 gives the same model: the
+  Bookshop, written twice by hand, and `petstore-expanded` from the OpenAPI
+  Initiative, whose two versions agree but for a left-out `"type": "object"`.
+- Its six example specifications for 3.0. Callbacks and links are reported as
+  left out.
 
-## M3. From typed objects to a file
+## M3. The interface
 
-### F3.1 Model and names
+What people write by hand and the generator writes for them. It comes before
+the generator, so that the generator has a finished language to write in.
+
+### F3.1 URI templates
+
+- The class, the parser and the expansion of RFC 6570, all four levels, with
+  quri for percent-encoding.
+- Calls that check their arguments, by keyword or string.
+- Known answers from the RFC's public examples, wrong ones included, with their
+  license and credit. Known limit: a prefix cuts by the Lisp's characters, so
+  on ABCL it can cut a character beyond 16 bits in two; make that an error.
+- Test as properties: every result holds only characters that a URI may have; a
+  value never adds a `/`, `?` or `#` where the operator doesn't allow one; no
+  package gains a symbol.
+
+### F3.2 Requests and their definer
+
+- `src/requests.lisp`: the class `request-object`, `defrequest`,
+  `call-request`, `find-request`, `transmit` and the method that calls Dexador.
+- The checks of every part of the form, and `invalid-definition`.
+- The lambda list and docstring made from the description.
+- Test on every Lisp in CI: calls, `funcall`, inspection, wrapping by methods,
+  defining again, tracing, loading from a fasl, no warning at compile time for
+  a call before or after the definition, and a warning or error for a wrong
+  one.
+
+### F3.3 Services and sessions
+
+- `defservice`, with a base address that may be a template.
+- Sessions: the base address and where it comes from, values for its
+  variables, more hosts, and the error when there is none. Readers only: a
+  session never changes.
+
+### F3.4 Attacks on the definers
+
+- By cl-falsify generators: a Lisp form with a side effect put into each
+  place of valid forms, one at a time; wrong types, improper and circular
+  lists, symbols of `common-lisp`, lambda list keywords, and names twice.
+- For each case, one of two results: `invalid-definition`, or an expansion in
+  which every operator is on the library's list and everything from the form is
+  a checked name or quoted data. The checker shares no code with the expander.
+- Show that these tests can fail, by faults put into a copy of the expander on
+  purpose.
+
+## M4. From typed objects to a library
+
+### F4.1 Model and names
 
 - The model shared by all versions, and the choice of operations by tag, name
   or path, with unreached schemas left out.
@@ -197,29 +297,34 @@ What is here, against those standards. Nothing in this table has been changed.
   superclasses; the result doesn't depend on the order of
   the input.
 
-### F3.2 Schemas
+### F4.2 Schemas
 
 - Classes, superclasses from `allOf`, copying where precedence can't be
   reconciled, discriminators, maps, `oneOf` and `anyOf`.
 
-### F3.3 Forms and files
+### F4.3 Forms, files and libraries
 
-- One function for each kind of definition, from the model to a form.
+- One function for each kind of definition, from the model to a form. Services
+  and requests become `defservice` and `defrequest` forms.
 - The layout, and printing under fixed printer settings, in UTF-8 with line
   feeds.
-- Reading back with `*read-eval*` off, comparing, and only then putting the
-  file in place. An existing file that this library didn't write is never
-  replaced.
-- The generated system definition.
+- Reading back with `*read-eval*` off, and comparing.
+- The library's files: system definition, package, service, schemas, requests
+  and README. All are finished in a temporary directory before any is put in
+  place. An existing file that this library didn't write is never replaced.
 - Test that the output is the same, byte for byte, on every Lisp in CI.
 
-### F3.4 Attacks on the trust boundary
+### F4.4 Attacks on the trust boundary
 
 These tests exist to falsify the guarantee in the pitch.
 
-- An independent checker that reads a generated file and accepts only the
-  fixed operators, the client's own symbols, the exported runtime symbols that
-  the library uses, and literals. It shares no code with the generator.
+- An independent checker that reads every file of a generated library and
+  accepts only the fixed operators, the client's own symbols, the exported
+  runtime symbols that the library uses, and literals. It shares no code with
+  the generator.
+- The same checker reads the forms after the definers are expanded, against
+  F3.4's list.
+- The README's text can't become a link, an image or HTML.
 - Hostile strings put into every string and every key of valid
   specifications, one place at a time, by cl-falsify generators: quotes, bars,
   `#.`, comment marks, line breaks, format directives, package prefixes,
@@ -235,88 +340,145 @@ These tests exist to falsify the guarantee in the pitch.
   purpose (a title in a comment, a name interned without the mapping, a string
   joined into source) and record that each one is caught.
 
-## M4. The first client
+## M5. The first clients
 
-### F4.1 Generator interface
+### F5.1 Generator interface
 
-- One function that writes a client and one that returns its forms, and the
+- One function that writes a library and one that returns its forms, and the
   report of what was left out.
 
-### F4.2 Check on published specifications
+### F5.2 The batch tool
 
-- A script in Common Lisp that generates clients from Azure's files at a fixed
-  commit, compiles them, and counts errors by kind. It runs by hand, not in
-  CI, since the set is large.
-- Record how many of the 16,510 files parse, generate and compile, and why the
-  others don't.
-- A few small files from other publishers and versions as fixtures, each with
-  its license checked.
+- The function over many specifications: directories, lists and manifests, the
+  choice of services and versions, shards, and the summary report as text and
+  JSON. The script that calls it.
+- Test: one specification that fails among several leaves the others written
+  and its own old output untouched; a second run changes no file; the order of
+  the input and the number of shards don't change the output; a file that a
+  person wrote is never touched.
 
-### F4.3 Reading a client
+### F5.3 Examples in CI
+
+- Commit a small set of specifications with their generated libraries: the
+  Bookshop in both versions, `petstore-expanded` in both, `petstore-separate`
+  for references across files, `uspto` for a host with variables, and Azure's
+  `planetarycomputer.json` for polling, paging and nullable fields. Each with
+  its source, commit, license and credit.
+- CI generates them again, compares them with the committed ones, compiles and
+  loads them without a warning, and calls every request against a transport
+  that answers from memory.
+- For the Bookshop and one pet store, the expected files are written by hand
+  from the specification, before the generator can make them. The committed
+  output of the others shows only that something changed.
+
+### F5.4 All of Azure
+
+- Run the batch tool over Azure's files at a fixed commit, by hand and not in
+  CI, and compile a sample of the output.
+- Record how many of the 16,510 files parse, generate and compile, why the
+  others don't, and the time and memory it took, with one process and with
+  four.
+
+### F5.5 Reading a client
 
 - Test the mechanical criteria under "What idiomatic means here" in the pitch.
 - Colin reads a generated client and says what a person would have written
   differently. Naming rules can still change here without breaking anyone.
 
-## M5. The runtime
+## M6. The runtime
 
-M4 needs only names and stubs of the runtime. This milestone fills them in.
+Until here, requests are answered from memory. This milestone fills in the
+rest.
 
-### F5.1 Objects and JSON
+### F6.1 Objects and JSON
 
 - Classes to JSON and back, by `schema-properties`: null, false and absent,
   unknown properties, discriminators.
 - Test the round trip as a property over random values of random schemas.
+- Test that no key of an answer is ever interned, with keys such as `<>"'&`.
 
-### F5.2 Requests
+### F6.2 Sending
 
-- Path, query and header values: percent-encoding, arrays in each
-  `collectionFormat`, booleans and numbers.
-- The transport function, a transport that answers from memory for tests, and
-  the Dexador transport in its own system.
+- Path, query and header values: arrays in each `collectionFormat`, booleans
+  and numbers, through F3.1's templates.
+- The method of `transmit` that calls Dexador, with its redirects off and a
+  limit on the size of an answer.
 
-### F5.3 Responses and conditions
+### F6.3 Responses and conditions
 
 - Choice of class by status, `default`, two values, the `service-error`
   hierarchy, and restarts.
 - Limits on what is read from a server.
 
-### F5.4 Credentials
+### F6.4 Credentials
 
 - API key, basic and bearer, from a string or a function. Test that no
   credential appears in printed objects, conditions or logs.
+- `config-credential`, on simple-config. Test as a property: for any line of
+  text as a secret, the result is that text exactly, or an error that doesn't
+  show it. Known cases: `#`, only digits, a leading colon, `false`, commas, an
+  empty value, `=`, and spaces at the ends.
+- Documentation of where such files go on Linux and Windows, and how to
+  restrict who reads them.
 
-### F5.5 Pinned hosts
+### F6.5 Pinned hosts
 
-- The list of allowed hosts on a session, checked before each connection, and
-  the behaviour when there is no list, as D6 decides.
+- The check before each connection, wherever an address comes from, and the
+  condition that names the address and who asked for it.
 - Redirects followed by the library, with the same check for each hop.
-- Test with a transport that records every host it is asked for: a hostile
-  base address, a redirect, a next link, a header that names a
-  long-running operation, a user name in an address, a different port, a
-  different scheme, and hosts that differ only in letter case, a final dot or
-  non-ASCII letters.
-- Test that a specification can't set or widen the list.
+- Test with a transport that records every host it is asked for: a redirect, a
+  next link, each polling address and the final result's, a server named for
+  one operation, a user name in an address, a different port, a different
+  scheme, and hosts that differ only in letter case, a final dot or non-ASCII
+  letters.
+- Test that neither a specification, a generated file nor an answer can add a
+  host, and that a host the user adds gets no credentials unless told.
 
-### F5.6 Paging
+### F6.6 Paging
 
 - Functions over pages and over items, following `x-ms-pageable`, with a limit
   on the number of pages and an error when a link repeats.
 
-## M6. Documentation, review and first release
+### F6.7 Long-running operations
 
-### F6.1 Documentation
+- The `operation` object, its status, one question at a time, `wait`,
+  `stop-waiting`, the limits, and the conditions for failure, cancelling and
+  time.
+- The three ways to ask (status address, `Location`, the resource itself), and
+  the rules for the final result, as the pitch lists them.
+- `Retry-After` in seconds and as a date, kept between a least and a most.
+- Test with a scripted server in memory and a clock of its own, so that no test
+  sleeps: every method with every `final-state-via` and with none; no header at
+  all; a new `Location` on the way; an unknown status; a status that never
+  ends; a server that asks for a wait of zero or of a year; `Failed` and
+  `Canceled` with and without an error; and a polling address on another host.
+- Test as a property that for any script of answers `wait` ends within its
+  limits.
+
+### F6.8 A live check
+
+- A script, by hand only and never in CI, that generates clients from the two
+  public pet stores' own documents and makes read calls. The second store
+  names no host, so the script supplies it. It checks that answers decode, and
+  asserts nothing about the data, which anyone can change.
+
+## M7. Documentation, review and first release
+
+### F7.1 Documentation
 
 - README with a worked example, tested Lisps and credits.
-- Pages in `docs/`: quick start, examples, API reference for every exported
-  symbol, and a page on the trust boundary: what is guaranteed and what isn't.
+- In `docs/`: quick start, examples, a guide to the batch tool, and a page on
+  the trust boundary: what is guaranteed and what isn't.
+- Check that the API documentation is complete and true, page by page.
 
-### F6.2 Full code review
+### F7.2 Full code review
 
+- Go through every export and ask Bishop's four questions of it. Record the
+  answer and the test for each in a table in `docs/`.
 - Review the whole library for correctness, portability, declarations, safety
   and system definition. Fix what it finds.
 
-### F6.3 Release
+### F7.3 Release
 
 - Confirm branch coverage, or list each branch not reached with the reason.
 - Set the version to 0.1.0. Colin merges, tags and releases.
