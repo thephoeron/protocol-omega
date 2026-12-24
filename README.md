@@ -4,8 +4,10 @@ REST API client definition library for Common Lisp with delusions of grandeur.
 
 **Status: planned, with no library code yet.** A plan is proposed for approval:
 [PITCH.md](PITCH.md) (scope and design), [SURVEY.md](SURVEY.md) (prior art)
-and [BUILD-PLAN.md](BUILD-PLAN.md) (milestones and open decisions). The notes
-below are from 2022.
+and [BUILD-PLAN.md](BUILD-PLAN.md) (milestones and decisions). The library is
+planned to follow Bishop's [robust programming][bishop] strictly, shown by
+tests with cl-falsify; there is no code yet to show it on. The notes below are
+from 2022.
 
 ## Desiderata
 
@@ -35,6 +37,7 @@ below are from 2022.
     - [cl-rest-server][]
     - [Ningle][]
 
+[bishop]: https://dl.ifip.org/db/conf/ifip11-8/ifip11-8-2013/BishopE11.pdf
 [openapi2cl]: https://github.com/kat-co/openapi2cl
 [Snooze]: https://github.com/capitaomorte/snooze
 [Restful]: https://github.com/Ralt/restful
