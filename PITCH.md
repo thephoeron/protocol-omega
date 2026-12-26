@@ -1,11 +1,11 @@
 # Pitch: PROTOCOL-OMEGA — portable, idiomatic Common Lisp clients generated from published OpenAPI specifications, with the specification treated as untrusted data
 
-Date: 2026-12-24 · Status: **proposed; waiting for Colin's approval. No library code yet.** Second version, after Colin's first answers.
+Date: 2026-12-24, revised 2026-12-26 · Status: **proposed; waiting for Colin's approval. No library code yet.** Third version: shasht for JSON.
 Author: Claude (Anthropic) · Orchestrator: "the Phoeron" Colin J.E. Lupton
 
 This is the plan for the library in this repository, as a new implementation
 from scratch. [SURVEY.md](SURVEY.md) has the prior art and
-[BUILD-PLAN.md](BUILD-PLAN.md) the milestones and the decisions, D1 to D11.
+[BUILD-PLAN.md](BUILD-PLAN.md) the milestones and the decisions, D1 to D12.
 
 ## The case
 
@@ -43,10 +43,12 @@ programming".
 | The JSON reader in the `.asd`, yason, is safe for untrusted input | **Disputed** | It passes the characters of a number to `READ-FROM-STRING` (`parse.lisp`, line 57), so `[-e]` comes back as a symbol interned in the current package. Run on SBCL 2.6.11 |
 | The library uri-template can render the paths of a specification | **Disputed** | It hands what is between the braces to the Lisp reader (`uri-template.lisp`, `READ-URI-TEMPLATE`), and its README allows any Lisp expression there. That is fine for code a person types, not for text from a stranger. It also implements draft 01, not RFC 6570 |
 | simple-config returns a secret as it stands in the file | **Disputed** | It cuts a value at the first `#`, turns digits into an integer, a leading colon into a keyword, and `false` into `nil`. See "Credentials" |
+| shasht can be given a stranger's JSON as it is | **Disputed** | `1e999999999`, read exactly, keeps it busy without end. It has limits for depth and for the length of a list, but none for strings, digits or the number of values. A key that is there twice shows only when objects are read as association lists. See "JSON" |
+| shasht reads and writes numbers exactly | **Disputed** | Read as doubles, `0.3` becomes 0.30000000000000004 on all seven Lisps. Read as rationals, every number tried was exact on all seven. On ABCL, about a quarter of ordinary prices are written one digit off. See "JSON" |
 | A request can be a function and an object that knows what it sends | **Verified** | As a subclass of `standard-generic-function`, on SBCL, CCL, ECL, ABCL, Clasp, CLISP and CMUCL. See "Requests as objects" |
 | The definers' output is portable | **Verified for one example** | The example below compiled without warnings, loaded and ran against a stand-in for the runtime on SBCL, CCL, ECL, ABCL and Clasp |
 | Hostile text can go through the Lisp printer and come back as the same data | **Verified in part** | 20 hostile strings, as docstring and as literal, read back equal with `*read-eval*` off on the seven Lisps. A small sample |
-| Strict parsing won't reject real files | **Verified in part** | No duplicate keys in 16,527 files, and no undefined field in any operation, parameter or schema of the 16,478 Swagger 2.0 files |
+| Strict parsing won't reject real files | **Verified in part** | No duplicate keys in 16,527 files, read with shasht and with jzon to the same values, and no undefined field in any operation, parameter or schema of the 16,478 Swagger 2.0 files |
 | The dependencies and the output work on LispWorks 8.1 for Windows | **Unverified** | No LispWorks here. See "Portability" |
 
 ## What Azure's specifications hold
@@ -97,12 +99,14 @@ Each layer may assume only what the layer before it promises, and each either
 returns a value or signals a located error: the file, and the JSON Pointer of
 the place in it.
 
-1. **Text.** The bytes are decoded as UTF-8, strictly, up to a size limit.
-2. **JSON.** An event-by-event JSON reader builds only strings, numbers,
-   vectors, tables with string keys, and three fixed markers for true, false
-   and null. It makes no symbols. Limits apply to depth, string length and
-   the number of values. A duplicate key is an error. *Promise: finite plain
-   data.*
+1. **Text.** The bytes are decoded as UTF-8 by babel, strictly, up to a size
+   limit.
+2. **JSON.** A guard first counts over the text and refuses what passes a
+   limit: depth, the length of a string, the number of values, the digits of a
+   number, the size of an exponent. It builds nothing. Then shasht reads the
+   text into strings, exact numbers, vectors, lists of keys and values, and
+   three fixed markers for true, false and null. No symbol is made. A duplicate
+   key is an error. *Promise: finite plain data.* See "JSON".
 3. **Specification parser.** A table says, for each version and each kind of
    object, which fields exist and which parser each field's value goes to. A
    dispatcher walks the data by that table and builds typed objects (CLOS).
@@ -280,7 +284,7 @@ each as rules that a test could falsify:
 
 | Principle, in Bishop's words | What it means here | What could falsify it |
 | --- | --- | --- |
-| **Paranoia.** "If your program or library doesn't generate it, don't trust it." | Specifications, answers, credentials files and manifests are checked before use. So is what other libraries return: the kind of each event from jzon, the status, headers and body from Dexador, the text from simple-config, the string from a credential function. Waiting goes by the running time of the Lisp and by a count of questions, not by the clock on the wall, which can be set back | Drawn input at each entry, and stand-ins for jzon, Dexador and the clock that lie |
+| **Paranoia.** "If your program or library doesn't generate it, don't trust it." | Specifications, answers, credentials files and manifests are checked before use. So is what other libraries return: the kind of each value from shasht, the status, headers and body from Dexador, the text from simple-config, the string from a credential function. Waiting goes by the running time of the Lisp and by a count of questions, not by the clock on the wall, which can be set back | Drawn input at each entry, and stand-ins for shasht, Dexador and the clock that lie |
 | **Stupidity.** "Assume the user or caller won't understand your interface, and will send anything through it." | Every exported operator, both definers included, checks its arguments and signals `invalid-argument` or `invalid-definition`, with the operator, the argument, the value and what was expected. A `use-value` restart where another value makes sense. A credential is never shown as the value | Drawn wrong arguments for every export: any other condition, or none, falsifies the claim |
 | **Dangerous implements.** "If any data structure is visible to the user or caller, assume it will change between references." | See the next table | Take what a reader returned, change it, read again, send again |
 | **Can't happen.** "If you are sure it can't happen, check for it and return or print an error." | The library's own invariants are checked in every build, whatever the optimization settings, and signal `internal-error`, which asks for a bug report. Examples: a dispatcher with no entry for a kind, a file that reads back differently, an address at the very point of sending that isn't the one that was checked | Faults put into a copy of the library on purpose, each of which has to end in that condition |
@@ -587,7 +591,8 @@ plans the real test.
 
 **One file.** `src/requests.lisp` holds the class, both definers,
 `call-request` and the only call to Dexador. The same rule holds for the other
-libraries: jzon is called from one file, quri from one, simple-config from one.
+libraries: shasht, babel, cl-base64, quri and simple-config are each called from
+one file.
 A test reads the sources and fails if another file names them.
 
 ### URI templates as functions
@@ -631,6 +636,75 @@ specification's text without breaking the trust boundary (see "Premises
 checked"). No implementation of RFC 6570 was found by name in the 2026-11-29
 Quicklisp dist, or by a web search. [cl-uri-templates][cut], outside the dist,
 follows the older draft and interns the names.
+
+### JSON
+
+**Decided (D2): shasht reads and writes the JSON**, and nothing here writes its
+own encoder for JSON, UTF-8 or base64: babel does the second and cl-base64 the
+third. shasht hands no text to the Lisp reader and makes no symbol from it, as
+far as its source shows, and it loads on all seven Lisps. In a trial on SBCL it
+read all 16,527 of Azure's files to the same values as jzon, a second reader,
+in under twice the time with the guard included.
+
+It wasn't made for hostile text or for exact numbers, so it is called with
+care, from one file, `src/json.lisp`:
+
+**Before reading: the guard.** One pass over the text counts depth, values, the
+length of each string and the digits and exponent of each number, and stops at
+the first that is too large. It also refuses an escape that is half of a
+surrogate pair, which some Lisps read as a wrong character, and any character
+outside a string that isn't ASCII, because some Lisps take the digits of other
+scripts for digits. It is no parser: it makes no value and doesn't judge whether the text
+is JSON. Up to the first fault in a text, it and shasht agree on what is inside
+a string, so a number that shasht reads has been counted. shasht's own limit on
+depth stays on as a second check.
+
+**Reading.**
+
+- Numbers are read exactly, as integers and rationals: `0.3` is 3/10. This is
+  asked for with `:float-format 'rational`, a value that works because of how
+  shasht computes and isn't in its documentation, so a test on every Lisp has
+  to watch it. The sign of `-0.0` is lost.
+- A property of type `number` becomes the double nearest to the exact value. The
+  library computes it with integers, because `coerce` isn't exact everywhere:
+  for numbers with many digits it was wrong in 65 of 5,000 cases on CCL and 915
+  on ABCL, and never on SBCL, ECL and Clasp. The computed value was
+  right in all of 15,000 cases on each of the five. A number beyond the range of
+  doubles is an error.
+- Objects are read as association lists, so that both of two equal keys arrive
+  and can be refused. An empty object is then `nil`, so false is read as a
+  marker of its own, and becomes `nil` only when an object is decoded (D4).
+- shasht's errors carry no place in the text, and some can't even be printed. The
+  library signals its own, with the position at which reading stopped.
+
+With the guard in front, a trial on SBCL, CCL and ECL refused all 188 texts of
+the public [JSON parsing test suite][jts] that must be refused, and accepted 93
+of the 95 that must be accepted. The other two have a key twice, which is refused
+on purpose. ABCL refused nine more, all with characters it doesn't have.
+
+**Writing.** What shasht writes is read back, exactly, and compared before it is
+sent. If it isn't the same, the call signals an error instead of sending
+something else. This is needed today, as the trial shows. A number counts as
+written wrong when its text stands for another double:
+
+| | SBCL | CCL | ECL | ABCL | Clasp |
+| --- | --- | --- | --- | --- | --- |
+| Prices written wrong, of 5,000 with two decimals | 0 | 0 | 0 | 1,222 | 0 |
+| Numbers written wrong, of 5,000 with up to 17 digits | 0 | 0 | 0 | 2,226 | 0 |
+| Characters above U+FFFF | Right | The rare ones wrong, such as the tags in some flags | Right | See below | Most wrong, but emoji right |
+
+- The wrong numbers come from ABCL's own `(format nil "~E" 57580.67d0)`, which
+  gives 5.7580670000000005d+4. shasht prints numbers with it.
+- The wrong characters are those that a Lisp calls not graphic. shasht writes
+  them as an escape with five digits, where JSON has two escapes with four.
+- **ABCL has no characters above U+FFFF.** Both babel and shasht turn one into
+  another character there without a word, `😀` into U+F600. So on ABCL such
+  text is refused, coming in and going out. None of Azure's files has one.
+
+**The cure is upstream** (D12): shasht could print floats as the Lisp prints
+them, which was right in every case on all five, and write those characters as
+pairs. Both look small. Until then, a client on ABCL can't send about a quarter
+of ordinary decimals as doubles, and says so instead of sending them wrong.
 
 ### Schemas
 
@@ -945,7 +1019,7 @@ Dexador's dependencies one at a time:
 | --- | --- | --- |
 | Clasp | cffi. Since [a change of 2026-08-20][cffi-clasp] it uses `clasp-ffi:%foreign-funcall-varargs`, which its author says "does not exist in released Clasp". It wasn't found in Clasp's main branch today either. That stops cl+ssl and static-vectors, and so Dexador | Yes, and not here: by a Clasp that has the function. With SSL left out, as a test only, Dexador loaded. Clasp's job can then come back without a change to this library |
 | CLISP | Two causes. bordeaux-threads refuses a CLISP built without threads, as Ubuntu's is. And fast-io defines a method on `output-stream-p`, which isn't a generic function there | Only by a CLISP built with threads and a change to fast-io. static-vectors, too, has no support for CLISP |
-| CMUCL | bordeaux-threads 0.9.4 has no `atomic-cas` for it. jzon also fails, on a floating-point trap | Only by changes in both. Its loss is accepted |
+| CMUCL | bordeaux-threads 0.9.4 has no `atomic-cas` for it | Only by a change in bordeaux-threads. Its loss is accepted |
 
 The generator and the parsers use nothing of these, and the experiments with
 requests and definers ran on Clasp too. By the project's standards, a Lisp that
@@ -958,16 +1032,15 @@ fails because of a dependency gets no CI job, and the README says why.
 | closer-mop | The class of requests and of templates | All seven | Its README lists 8.1.1 | Keep |
 | alexandria | Small utilities | All seven | Not stated | Keep |
 | dexador | HTTP | SBCL, CCL, ECL, ABCL | Not stated. On Windows it uses WinHTTP instead of OpenSSL | **Required (decided)** |
-| *jzon* (new) | JSON | All but CMUCL | Its changelog lists LispWorks fixes | **Replaces yason (decided)** |
+| *shasht* (new) | JSON | All seven | Not stated | **Replaces yason (decided)**. See "JSON" |
+| *babel* (new, but Dexador brings it) | UTF-8 | All seven | Its source has a case for LispWorks | Add |
+| *cl-base64* (new, but Dexador brings it) | Base64, for basic authentication | All seven | Not stated | Add |
 | yason | JSON | All seven | Not stated | **Goes (decided)**: it hands text to the Lisp reader |
 | simple-config | Settings and credentials in files | All seven | Not stated | **Stays (decided)**. See "Credentials" |
 | *quri* (new, but Dexador brings it) | Percent-encoding, and taking addresses apart | All seven | Not stated | Add |
 | uri-template | URI templates | All seven | Not stated | Proposed: replaced by the library's own template object. The wish for templates as functions stays; the reason against the library is that it hands placeholders to the Lisp reader |
 | serapeum | Small utilities | SBCL, CCL, ECL, ABCL | Its README names LispWorks | Proposed: leave out until something needs it. It would cost no Lisp that Dexador doesn't cost already |
 | json-mop | CLOS objects to JSON and back | All but CLISP and CMUCL | Not stated | Proposed: drop. Its README says that a JSON null becomes an unbound slot, so null and absent can't be told apart, and that unknown keys are skipped. Azure marks 39,261 places as nullable |
-
-jzon has no call to the Lisp reader that was found in its source, it can report
-a document event by event, which layer 2 needs, and it read all 16,527 files.
 
 **LispWorks 8.1 for Windows** was not tested at all. What may differ there:
 
@@ -980,6 +1053,9 @@ a document event by event, which layer 2 needs, and it read all 16,527 files.
 - WinHTTP through CFFI in Dexador; line endings and the default external
   format when files are written and read; the length of paths, since Azure's
   are long.
+- shasht, which says nothing about LispWorks: whether it accepts
+  `:float-format 'rational` there, and how LispWorks prints doubles with `~E`
+  and which characters it calls graphic.
 - Image delivery, which removes what it thinks is unused. A request finds
   itself by its name, and a response finds its class by its name, so both have
   to be kept.
@@ -1089,6 +1165,10 @@ from v0.1 towards that, each its own release:
   by a checker that shares no code with it (F3.4).
 - **Four Lisps, not seven.** A required Dexador has that price today. Clasp is
   the likeliest to come back, once a release has what cffi needs.
+- **shasht needs care.** One of its settings is used beyond its documentation,
+  and its faults in writing are only caught, not cured, by this library. If
+  the fixes aren't taken upstream, ABCL stays a poor place for APIs that take
+  decimals.
 - **Pinning by default stops some honest APIs**, those that answer with a link
   to a second host, for example for a download. The error has to say plainly
   which host to add.
@@ -1108,6 +1188,10 @@ from v0.1 towards that, each its own release:
   Azure's extensions belong to 2.0.
 - **Start from TypeSpec**, Azure's source. It needs the TypeSpec compiler,
   which runs on Node, and serves Azure only.
+- **jzon for JSON.** It read all of 100,000 random decimals to the nearest
+  double, and it reports a document event by event, so limits need no pass of
+  their own. It has no guard against a large exponent either, and it doesn't load on
+  CMUCL. This was the plan's earlier choice; Colin chose shasht.
 - **A metaclass for schemas**, as json-mop has. Shorter classes, but slots with
   options of their own lean on the part of the metaobject protocol where
   implementations differ most. Requests use far less of it.
@@ -1129,6 +1213,10 @@ from v0.1 towards that, each its own release:
   public examples; the text has to be read in F3.1.
 - Bishop's text and Microsoft's page on asynchronous operations were read
   through a tool that returns passages, not as whole documents.
+- The trials of numbers used a few thousand random values for each Lisp. They
+  show faults where there are some, and can't show that there are none. The
+  smallest doubles, below about 2.2e-308, weren't settled on ECL, ABCL and
+  Clasp.
 - The timings were taken once, with four Lisps at work on one machine.
 - The rules for long-running operations come from documents and from reading
   another client. They were not tried against a server.
@@ -1150,6 +1238,7 @@ from v0.1 towards that, each its own release:
 [az-poll]: https://github.com/Azure/azure-sdk-for-python/blob/57e33c3651516da481ac3f1f9a7297384deab0bc/sdk/core/azure-core/azure/core/polling/base_polling.py
 [az-rust]: https://docs.rs/crate/azure_core/1.0.0/source/src/http/poller.rs
 [cffi-clasp]: https://github.com/cffi/cffi/commit/787d3cd94404f85c0324b0f8d6b9c535fc091720
+[jts]: https://github.com/nst/JSONTestSuite/tree/1ef36fa01286573e846ac449e8683f8833c5b26a
 [bishop]: https://dl.ifip.org/db/conf/ifip11-8/ifip11-8-2013/BishopE11.pdf
 [oas-ex]: https://github.com/OAI/learn.openapis.org/tree/e2a7747e4483544babff9210c1ac98e8ff667fae/examples
 [ps2]: https://petstore.swagger.io/v2/swagger.json
