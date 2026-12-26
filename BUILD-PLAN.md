@@ -26,9 +26,10 @@ v0.1; the pitch's roadmap lists what comes later.
   machinery is in one file, so that no client repeats calls to other libraries.
 - **Generated code uses the library's own interface**, and the output is a
   whole source library. **A batch tool** makes many at once.
-- **D2 in part, dependencies.** jzon replaces yason, and losing CMUCL is
-  accepted. Dexador is required. Writing an HTTP client of our own is out of
-  scope. simple-config stays, for settings and credentials in files. A URI
+- **D2 in part, dependencies.** shasht replaces yason, and losing CMUCL is
+  accepted. Dexador is required. UTF-8, base64 and JSON are left to existing
+  libraries: babel, cl-base64 and shasht. Writing an HTTP client of our own is
+  out of scope. simple-config stays, for settings and credentials in files. A URI
   template must be usable as a function that checks and renders its arguments.
 - **D6, pinned hosts**, as Colin suggested: every request of a session goes to
   the session's own host. Only the user can add others.
@@ -39,7 +40,8 @@ v0.1; the pitch's roadmap lists what comes later.
   Phoeron" Colin J.E. Lupton. The README's credits say what each did; Colin's
   part is the repository and design notes of 2022, the requirements and the
   design decisions. LICENSE names both, as in cl-dmrg, with the years 2022 to
-  2026. Files that Colin wrote keep his name in their header.
+  2026. Files that Colin wrote keep his name in their header, and each file's
+  notice gives the years of its own commits.
 - **API documentation in `docs/` and a cl-falsify suite in `tests/`**, from the
   first milestone on.
 - **Bishop's robust programming**, strictly, shown with cl-falsify and said in
@@ -88,6 +90,11 @@ before the milestone it is needed for.
 - **D11, credentials in an inspected request** (before M6). Proposed: printing
   never shows them, readers give `[credential]` in their place, and
   `:credentials t` gives exactly what was sent.
+- **D12, faults in writing JSON** (before M6). shasht writes some numbers wrong
+  on ABCL and some rare characters wrong on CCL. Proposed: read back what it
+  wrote, and signal an error if it isn't the same. The cure is a small change in
+  shasht. Offering it is a public post, so it waits for Colin's own yes and
+  isn't covered by the merge.
 
 ## Standards for every milestone
 
@@ -143,7 +150,7 @@ What is here, against those standards. Nothing in this table has been changed.
 
 | Now | Change | Why |
 | --- | --- | --- |
-| `.asd`: eight dependencies | closer-mop, alexandria, dexador and simple-config stay; jzon and quri come; yason goes; the other three as D2 decides | See the pitch's table |
+| `.asd`: eight dependencies | closer-mop, alexandria, dexador and simple-config stay; shasht, babel, cl-base64 and quri come; yason goes; the other three as D2 decides | See the pitch's table |
 | `.asd`: no tests, no `:in-order-to` | Add `protocol-omega/test` on cl-falsify | There are none |
 | `.asd`: `:author` only | `:author` and `:maintainer`, as decided in D9; `:mailto` stays | Credit for each one's own work |
 | `.asd`: defines a package for itself; names systems by symbol | Plain `defsystem` with strings, as in hyperlattices | Fewer packages, one style |
@@ -194,13 +201,34 @@ What is here, against those standards. Nothing in this table has been changed.
 
 ### F2.1 Safe JSON
 
-- Build plain data from jzon's event reader, with limits on file size, depth,
-  string length and number of values, and an error for a duplicate key.
+- `src/json.lisp`, the only file that calls shasht, and `src/text.lisp`, the only
+  one that calls babel and cl-base64.
+- The guard: one pass that counts and builds nothing, for depth, string length,
+  number of values, digits, exponents, broken escapes, and characters that
+  can't stand outside a string.
+- Reading with shasht: numbers exact, objects as association lists, one value and
+  nothing after it, its depth limit as a second check. Then the check for
+  duplicate keys, and a located error in place of each of shasht's.
+- The nearest double to an exact number, by integer arithmetic.
+- Writing with shasht, reading back, and an error if the two differ.
 - Set the default limits well above the largest seen in Azure's files: 4.6
-  million characters, depth 20, 57,902 characters in a string, 200,839 parser
-  events.
-- Test each limit at its value and one past it, and very deep input on every
-  Lisp.
+  million characters, depth 20, 58,735 characters in a string, 89,707 values, 19
+  digits and an exponent of 12. A number may have 400 digits and an exponent
+  of 400, which covers every double as programs print them.
+- Test each limit at its value and one past it, and very deep input, on every
+  Lisp. `1e999999999` and 400,000 digits must be refused at once.
+- Test that the guard and shasht agree: whatever text is drawn, no number, string
+  or depth past a limit reaches shasht.
+- Test on every Lisp that `:float-format 'rational` is exact, since shasht
+  doesn't document it, and that the nearest double is right, by comparing with
+  exact arithmetic: random decimals, the edges of the range, the smallest
+  doubles, and halfway cases.
+- Test every character that the Lisp has, written and read back: the same, or an
+  error. On ABCL, one above U+FFFF is always an error.
+- Known answers: the public [JSON parsing test suite][jts], under the MIT
+  License, with its credit. Every text that must be refused is refused. Those
+  that must be accepted are, but for two with a key twice and, on ABCL, nine
+  with characters it doesn't have.
 - Test that no package gains a symbol, whatever the input.
 
 ### F2.2 The specification parser
@@ -409,15 +437,16 @@ rest.
 
 ### F6.1 Objects and JSON
 
-- Classes to JSON and back, by `schema-properties`: null, false and absent,
-  unknown properties, discriminators.
+- Classes to JSON and back, by `schema-properties` and F2.1: null, false and
+  absent, unknown properties, discriminators.
 - Test the round trip as a property over random values of random schemas.
 - Test that no key of an answer is ever interned, with keys such as `<>"'&`.
 
 ### F6.2 Sending
 
 - Path, query and header values: arrays in each `collectionFormat`, booleans
-  and numbers, through F3.1's templates.
+  and numbers, through F3.1's templates. A number's text comes from F2.1, with
+  the same check.
 - The class `http-request`: the snapshot, its readers, the marks for
   credentials, and `prepare-request`.
 - The method of `transmit` that calls Dexador, with its redirects off and a
@@ -511,4 +540,5 @@ rest.
 - Confirm branch coverage, or list each branch not reached with the reason.
 - Set the version to 0.1.0. Colin merges, tags and releases.
 
+[jts]: https://github.com/nst/JSONTestSuite/tree/1ef36fa01286573e846ac449e8683f8833c5b26a
 [llthw]: https://github.com/thephoeron/LLTHW/blob/469f87c/book/1-01-07-style-guide.md
